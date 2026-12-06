@@ -4718,8 +4718,8 @@ function process_quote($table_name,$db, $method, $id, $data){
                     $data->cliente->colonia ?? '',
                     $data->cliente->ciudad,
                     $data->cliente->cp,
-                    $account['Estado'],
-                    $account['Pais']
+                    $account['Pais'],
+                    $account['Estado']
                 ]);
                 $idCliente = $db->lastInsertId();
                 $Organization = ''; 

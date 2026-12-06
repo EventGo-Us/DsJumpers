@@ -225,6 +225,11 @@ function handle_generic_crud($table_name,$db, $method, $id, $data) {
                 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
                 if ($row) {
+                    foreach ($row as $field => $value) {
+                        if ($value === null) {
+                            $row[$field] = '';
+                        }
+                    }
                     http_response_code(200);
                     echo json_encode($row);
                 } else {

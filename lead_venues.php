@@ -192,7 +192,7 @@
             }
             const valor = this.value.trim();
 
-            if (valor.length < 4) {
+            if (valor.length < 10) {
                 listaSugerencias2.style.display = 'none';
                 return;
             }
@@ -290,7 +290,7 @@
                             console.error('Error:', err);
                         }
                     });
-            }, 700);
+            }, 1200);
         });
 
         // Ocultar sugerencias al hacer clic fuera

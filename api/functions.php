@@ -166,9 +166,64 @@ function generarThumbnailJPG(\GdImage $original, string $destino, int $ancho = 1
 }
 
 
-function get_distance($ORG, $DST, $apiKey)
+function get_distance($ORG, $DST, $apiKey, $db = null)
 {
     $url = 'https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix';
+    $normalizeAddress = function ($address) {
+        $address = preg_replace('/\s+/', ' ', trim((string) $address));
+        return function_exists('mb_strtolower') ? mb_strtolower($address, 'UTF-8') : strtolower($address);
+    };
+    $cacheKey = hash('sha256', $normalizeAddress($ORG) . '|' . $normalizeAddress($DST) . '|DRIVE|IMPERIAL');
+
+    if ($db instanceof PDO) {
+        try {
+            $db->exec("
+                CREATE TABLE IF NOT EXISTS google_route_cache (
+                    cache_key CHAR(64) NOT NULL,
+                    origin_address TEXT NOT NULL,
+                    destination_address TEXT NOT NULL,
+                    distance_text VARCHAR(100) NOT NULL,
+                    expires_at DATETIME NOT NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (cache_key),
+                    KEY idx_google_route_cache_expiration (expires_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            $db->exec("
+                CREATE TABLE IF NOT EXISTS google_route_api_calls (
+                    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    called_at_utc DATETIME(3) NOT NULL,
+                    cache_key CHAR(64) NOT NULL,
+                    origin_address TEXT NOT NULL,
+                    destination_address TEXT NOT NULL,
+                    http_code SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                    google_status VARCHAR(100) DEFAULT NULL,
+                    route_condition VARCHAR(32) DEFAULT NULL,
+                    duration_ms INT UNSIGNED NOT NULL DEFAULT 0,
+                    distance_text VARCHAR(100) DEFAULT NULL,
+                    curl_error VARCHAR(1000) DEFAULT NULL,
+                    PRIMARY KEY (id),
+                    KEY idx_google_route_calls_date (called_at_utc),
+                    KEY idx_google_route_calls_cache_key (cache_key)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+
+            $stmtCache = $db->prepare(
+                "SELECT distance_text
+                   FROM google_route_cache
+                  WHERE cache_key = :cache_key
+                    AND expires_at > UTC_TIMESTAMP()
+                  LIMIT 1"
+            );
+            $stmtCache->execute([':cache_key' => $cacheKey]);
+            $cachedDistance = $stmtCache->fetchColumn();
+            if ($cachedDistance !== false) {
+                return $cachedDistance;
+            }
+        } catch (PDOException $e) {
+            error_log('Google route cache read error: ' . $e->getMessage());
+        }
+    }
 
     $payload = [
         'origins' => [
@@ -201,22 +256,69 @@ function get_distance($ORG, $DST, $apiKey)
         CURLOPT_POSTFIELDS => json_encode($payload),
         CURLOPT_HTTPHEADER => $headers,
         CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 15,
     ]);
 
+    $requestStartedAt = microtime(true);
     $response = curl_exec($ch);
-
-    if ($response === false) {
-        $error = curl_error($ch);
-        curl_close($ch);
-        echo "Estado: CURL_ERROR\n";
-        echo "Mensaje: " . $error . "\n";
-        return 'Error al llamar la API';
-    }
-
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlError = curl_error($ch);
     curl_close($ch);
 
-    $data = json_decode($response, true);
+    $durationMs = (int) round((microtime(true) - $requestStartedAt) * 1000);
+    $data = is_string($response) ? json_decode($response, true) : null;
+    $elemento = is_array($data) ? ($data[0] ?? null) : null;
+    $routeCondition = is_array($elemento) ? ($elemento['condition'] ?? null) : null;
+    $distanceText = null;
+
+    if ($response === false) {
+        $googleStatus = 'CURL_ERROR';
+    } elseif ($httpCode >= 400 || !is_array($data)) {
+        $googleStatus = is_array($data) ? ($data['error']['status'] ?? ('HTTP_' . $httpCode)) : ('HTTP_' . $httpCode);
+    } elseif (!$elemento) {
+        $googleStatus = 'EMPTY_RESPONSE';
+    } elseif (isset($elemento['status']) && !empty($elemento['status']) && ($elemento['status']['code'] ?? 0) !== 0) {
+        $googleStatus = $elemento['status']['message'] ?? 'ELEMENT_ERROR';
+    } elseif ($routeCondition === 'ROUTE_EXISTS') {
+        $googleStatus = 'OK';
+        $distanceText = $elemento['localizedValues']['distance']['text'] ?? null;
+        if (!$distanceText && isset($elemento['distanceMeters'])) {
+            $miles = $elemento['distanceMeters'] / 1609.344;
+            $distanceText = number_format($miles, 1) . ' mi';
+        }
+    } else {
+        $googleStatus = 'NO_ROUTE';
+    }
+
+    if ($db instanceof PDO) {
+        try {
+            $stmtLog = $db->prepare(
+                "INSERT INTO google_route_api_calls
+                    (called_at_utc, cache_key, origin_address, destination_address, http_code, google_status, route_condition, duration_ms, distance_text, curl_error)
+                 VALUES
+                    (UTC_TIMESTAMP(3), :cache_key, :origin_address, :destination_address, :http_code, :google_status, :route_condition, :duration_ms, :distance_text, :curl_error)"
+            );
+            $stmtLog->execute([
+                ':cache_key' => $cacheKey,
+                ':origin_address' => (string) $ORG,
+                ':destination_address' => (string) $DST,
+                ':http_code' => max(0, min((int) $httpCode, 65535)),
+                ':google_status' => substr((string) $googleStatus, 0, 100),
+                ':route_condition' => $routeCondition,
+                ':duration_ms' => max(0, $durationMs),
+                ':distance_text' => $distanceText,
+                ':curl_error' => $curlError !== '' ? substr($curlError, 0, 1000) : null,
+            ]);
+        } catch (PDOException $e) {
+            error_log('Google route call log insert error: ' . $e->getMessage());
+        }
+    }
+
+    if ($response === false) {
+        echo "Estado: CURL_ERROR\n";
+        echo "Mensaje: " . $curlError . "\n";
+        return 'Error al llamar la API';
+    }
 
     // 1. Verificar errores HTTP o de API Key / configuración
     if ($httpCode >= 400 || !is_array($data)) {
@@ -228,8 +330,6 @@ function get_distance($ORG, $DST, $apiKey)
     }
 
     // computeRouteMatrix devuelve un arreglo de elementos
-    $elemento = $data[0] ?? null;
-
     if (!$elemento) {
         echo "Estado: EMPTY_RESPONSE\n";
         echo "Mensaje: No se recibieron elementos en la respuesta.\n";
@@ -246,16 +346,27 @@ function get_distance($ORG, $DST, $apiKey)
     $condition = $elemento['condition'] ?? '';
 
     if ($condition === 'ROUTE_EXISTS') {
-        $distanceText = $elemento['localizedValues']['distance']['text'] ?? null;
-
-        // Respaldo en millas si localizedValues no viniera en algún caso
-        if (!$distanceText && isset($elemento['distanceMeters'])) {
-            $miles = $elemento['distanceMeters'] / 1609.344;
-            $distanceText = number_format($miles, 1) . ' mi';
+        if ($distanceText && $db instanceof PDO) {
+            try {
+                $stmtCache = $db->prepare(
+                    "INSERT INTO google_route_cache
+                        (cache_key, origin_address, destination_address, distance_text, expires_at)
+                     VALUES
+                        (:cache_key, :origin_address, :destination_address, :distance_text, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 DAY))
+                     ON DUPLICATE KEY UPDATE
+                        distance_text = VALUES(distance_text),
+                        expires_at = VALUES(expires_at)"
+                );
+                $stmtCache->execute([
+                    ':cache_key' => $cacheKey,
+                    ':origin_address' => (string) $ORG,
+                    ':destination_address' => (string) $DST,
+                    ':distance_text' => $distanceText,
+                ]);
+            } catch (PDOException $e) {
+                error_log('Google route cache write error: ' . $e->getMessage());
+            }
         }
-
-        // Si también necesitas la duración formateada:
-        // $durationText = $elemento['localizedValues']['duration']['text'] ?? '';
 
         return $distanceText ?? 'Error al llamar la API';
     } else {

@@ -172,6 +172,30 @@ if (isset($_GET['buscar']) && strlen(trim($_GET['buscar'])) >= 10 ) {
     if ($db) {
         try {
             $db->exec("
+                CREATE TABLE IF NOT EXISTS google_geocode_api_calls (
+                    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    called_at_utc DATETIME(3) NOT NULL,
+                    country_code VARCHAR(10) NOT NULL,
+                    search_query TEXT NOT NULL,
+                    cache_key CHAR(64) NOT NULL,
+                    http_code SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                    google_status VARCHAR(32) DEFAULT NULL,
+                    result_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                    duration_ms INT UNSIGNED NOT NULL DEFAULT 0,
+                    curl_error VARCHAR(1000) DEFAULT NULL,
+                    PRIMARY KEY (id),
+                    KEY idx_geocode_calls_date (called_at_utc),
+                    KEY idx_geocode_calls_cache_key (cache_key)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        } catch (PDOException $e) {
+            error_log('Google geocode call log table error: ' . $e->getMessage());
+        }
+    }
+
+    if ($db) {
+        try {
+            $db->exec("
                 CREATE TABLE IF NOT EXISTS google_geocode_cache (
                     cache_key CHAR(64) NOT NULL,
                     country_code VARCHAR(10) NOT NULL,
@@ -226,15 +250,42 @@ if (isset($_GET['buscar']) && strlen(trim($_GET['buscar'])) >= 10 ) {
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_TIMEOUT, 10);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-    
+
+    $requestStartedAt = microtime(true);
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $curlError = curl_error($ch);
     curl_close($ch);
-    
+
+    $durationMs = (int)round((microtime(true) - $requestStartedAt) * 1000);
+    $data = is_string($response) ? json_decode($response, true) : null;
+    $googleStatus = is_array($data) ? ($data['status'] ?? null) : null;
+    $resultCount = is_array($data['results'] ?? null) ? count($data['results']) : 0;
+
+    if ($db) {
+        try {
+            $stmtLog = $db->prepare(
+                "INSERT INTO google_geocode_api_calls
+                    (called_at_utc, country_code, search_query, cache_key, http_code, google_status, result_count, duration_ms, curl_error)
+                 VALUES
+                    (UTC_TIMESTAMP(3), :country_code, :search_query, :cache_key, :http_code, :google_status, :result_count, :duration_ms, :curl_error)"
+            );
+            $stmtLog->execute([
+                ':country_code' => $countryCode,
+                ':search_query' => trim($_GET['buscar']),
+                ':cache_key' => $cacheKey,
+                ':http_code' => max(0, min((int)$httpCode, 65535)),
+                ':google_status' => $googleStatus,
+                ':result_count' => min($resultCount, 65535),
+                ':duration_ms' => max(0, $durationMs),
+                ':curl_error' => $curlError !== '' ? substr($curlError, 0, 1000) : null
+            ]);
+        } catch (PDOException $e) {
+            error_log('Google geocode call log insert error: ' . $e->getMessage());
+        }
+    }
+
     if ($httpCode === 200 && $response) {
-        $data = json_decode($response, true);
-        
         if (isset($data['status']) && ($data['status'] === 'OK' || $data['status'] === 'ZERO_RESULTS')) {
             $formattedResults = [];
             

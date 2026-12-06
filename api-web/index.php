@@ -5665,7 +5665,7 @@ function distance($table_name,$db, $method, $id, $data){
                     $costo_total = 0;
                    
                     //die("$ZIPO,$CONO $ZIPD,$COND");
-                    $total_millas = get_distance("$ZIPO,$CONO","$ZIPD,$COND",GOOGLE_API_KEY);
+                    $total_millas = get_distance("$ZIPO,$CONO","$ZIPD,$COND",GOOGLE_API_KEY, $db);
                     if (str_starts_with($total_millas, 'Error')) {
                         echo "Se detectó un error.";
                     }
@@ -5887,7 +5887,7 @@ function distance_charge($table_name,$db, $method, $id, $data){
                     $costo_total = 0;
                    
                     //die("$ZIPO,$CONO $ZIPD,$COND");
-                    $total_millas = get_distance("$ZIPO,$CONO","$ZIPD,$COND",GOOGLE_API_KEY);
+                    $total_millas = get_distance("$ZIPO,$CONO","$ZIPD,$COND",GOOGLE_API_KEY, $db);
                     if (str_starts_with($total_millas, 'Error')) {
                         echo "Se detectó un error.";
                     }

@@ -2894,7 +2894,7 @@ function distance_charge($table_name,$db, $method, $id, $data){
                     $stmt->execute();
                     $resultado = $stmt->fetch(PDO::FETCH_ASSOC);   
 
-                    $total_millas = get_distance("$ZIPO,$CONO","$ZIPD,$COND", $resultado['google_api']);
+                    $total_millas = get_distance("$ZIPO,$CONO","$ZIPD,$COND", $resultado['google_api'], $db);
                     if (str_starts_with($total_millas, 'Error')) {
                         echo "Se detectó un error.";
                     }

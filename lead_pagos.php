@@ -1,4 +1,48 @@
 <?php 
+    $isEnglish = strtolower(substr(trim($_SESSION['Idioma'] ?? 'es'), 0, 2)) === 'en';
+    $paymentUiText = $isEnglish
+        ? [
+            'status' => 'Status',
+            'actions' => 'Actions',
+            'active' => 'Active',
+            'cancelled' => 'Cancelled',
+            'edit' => 'Edit payment',
+            'cancel' => 'Cancel payment',
+            'editTitle' => 'Edit payment',
+            'amount' => 'Amount',
+            'reference' => 'Reference',
+            'close' => 'Close',
+            'save' => 'Save changes',
+            'cancelConfirmation' => 'Cancel this payment? The amount will be added back to the outstanding balance.',
+            'confirmTitle' => 'Cancel payment?',
+            'confirmButton' => 'Yes, cancel',
+            'dismissButton' => 'Keep payment',
+            'editError' => 'Could not update the payment.',
+            'cancelError' => 'Could not cancel the payment.',
+            'editRequestError' => 'An error occurred while updating the payment.',
+            'cancelRequestError' => 'An error occurred while cancelling the payment.'
+        ]
+        : [
+            'status' => 'Estado',
+            'actions' => 'Acciones',
+            'active' => 'Activo',
+            'cancelled' => 'Cancelado',
+            'edit' => 'Editar pago',
+            'cancel' => 'Cancelar pago',
+            'editTitle' => 'Editar pago',
+            'amount' => 'Monto',
+            'reference' => 'Referencia',
+            'close' => 'Cerrar',
+            'save' => 'Guardar cambios',
+            'cancelConfirmation' => '¿Cancelar este pago? El monto se sumará nuevamente al saldo pendiente.',
+            'confirmTitle' => '¿Cancelar pago?',
+            'confirmButton' => 'Sí, cancelar',
+            'dismissButton' => 'No, conservar',
+            'editError' => 'No se pudo actualizar el pago.',
+            'cancelError' => 'No se pudo cancelar el pago.',
+            'editRequestError' => 'Ocurrió un error al actualizar el pago.',
+            'cancelRequestError' => 'Ocurrió un error al cancelar el pago.'
+        ];
     $PayPlatform = $account['Pay_platform'];
     $percentageTable = $PayPlatform === 'OPAY' ? 'opay_account' : 'square_account';
     $stmt = $db->query("SELECT extracharge, percentage FROM {$percentageTable} LIMIT 1");
@@ -43,6 +87,8 @@
                                 <th><?= Trd(125) ?></th>
                                 <th><?= Trd(126) ?></th>
                                 <th><?= Trd(127) ?></th>
+                                <th><?= htmlspecialchars($paymentUiText['status'], ENT_QUOTES, 'UTF-8') ?></th>
+                                <th><?= htmlspecialchars($paymentUiText['actions'], ENT_QUOTES, 'UTF-8') ?></th>
                             </tr>
                         </thead>
                         <tbody id="listado_pagos">
@@ -54,16 +100,41 @@
                                 $payments = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                 if ($payments) {
                                     foreach ($payments as $pay) {
+                                    $canManagePayment = in_array(strtolower(trim((string) $pay['Platform'])), ['efectivo', 'transferencia'], true)
+                                        && ($pay['Estatus'] ?? '') === 'A';
                                     ?>
-                                        <tr>
-                                            <td style="text-align: center;"><?= $pay['Id'] ?></td>
-                                            <td style="text-align: center;"><?= $pay['DateTime'] ?></td>
-                                            <td style="text-align: center;"><?= $pay['Platform'] ?></td>
-                                            <td style="text-align: right;" >$<?= $pay['Amount'] ?></td>
-                                            <td style="text-align: right;" >$<?= $pay['ExtraCharge'] ?></td>
-                                            <td style="text-align: center;"><?= $pay['Currency'] ?></td>
-                                            <td style="text-align: center;"><?= $pay['TransactionId'] ?></td>
-                                            <td style="text-align: center;"><?= $pay['Usuario'] ?></td>
+                                        <tr class="<?= ($pay['Estatus'] ?? '') === 'A' ? '' : 'text-muted' ?>">
+                                            <td style="text-align: center;"><?= (int) $pay['Id'] ?></td>
+                                            <td style="text-align: center;"><?= htmlspecialchars((string) $pay['DateTime'], ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td style="text-align: center;"><?= htmlspecialchars((string) $pay['Platform'], ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td style="text-align: right;">$<?= htmlspecialchars((string) $pay['Amount'], ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td style="text-align: right;">$<?= htmlspecialchars((string) ($pay['ExtraCharge'] ?? '0.00'), ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td style="text-align: center;"><?= htmlspecialchars((string) $pay['Currency'], ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td style="text-align: center;"><?= htmlspecialchars((string) $pay['TransactionId'], ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td style="text-align: center;"><?= htmlspecialchars((string) $pay['Usuario'], ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td style="text-align: center;"><?= htmlspecialchars(($pay['Estatus'] ?? '') === 'A' ? $paymentUiText['active'] : $paymentUiText['cancelled'], ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td class="text-nowrap" style="text-align: center;">
+                                                <?php if ($canManagePayment): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-primary edit-payment"
+                                                        data-payment-id="<?= (int) $pay['Id'] ?>"
+                                                        data-amount="<?= htmlspecialchars((string) $pay['Amount'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-reference="<?= htmlspecialchars((string) $pay['TransactionId'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        title="<?= htmlspecialchars($paymentUiText['edit'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        aria-label="<?= htmlspecialchars($paymentUiText['edit'], ENT_QUOTES, 'UTF-8') ?>">
+                                                        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                                                        <span class="visually-hidden"><?= htmlspecialchars($paymentUiText['edit'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-outline-danger cancel-payment"
+                                                        data-payment-id="<?= (int) $pay['Id'] ?>"
+                                                        title="<?= htmlspecialchars($paymentUiText['cancel'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        aria-label="<?= htmlspecialchars($paymentUiText['cancel'], ENT_QUOTES, 'UTF-8') ?>">
+                                                        <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                                                        <span class="visually-hidden"><?= htmlspecialchars($paymentUiText['cancel'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                    </button>
+                                                <?php else: ?>
+                                                    <span class="text-muted">—</span>
+                                                <?php endif; ?>
+                                            </td>
                                         </tr>
                                     <?php
                                     }
@@ -237,6 +308,34 @@
     </div>
 </div>
 
+<div class="modal fade" id="editPaymentModal" tabindex="-1" aria-labelledby="editPaymentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="editPaymentForm">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="editPaymentModalLabel"><?= htmlspecialchars($paymentUiText['editTitle'], ENT_QUOTES, 'UTF-8') ?></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?= htmlspecialchars($paymentUiText['close'], ENT_QUOTES, 'UTF-8') ?>"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="payment_id" id="edit_payment_id">
+                    <div class="mb-3">
+                        <label for="edit_payment_amount" class="form-label"><?= htmlspecialchars($paymentUiText['amount'], ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="number" class="form-control" id="edit_payment_amount" name="amount" min="0.01" step="0.01" required>
+                    </div>
+                    <div>
+                        <label for="edit_payment_reference" class="form-label"><?= htmlspecialchars($paymentUiText['reference'], ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" class="form-control" id="edit_payment_reference" name="reference" maxlength="255">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?= htmlspecialchars($paymentUiText['close'], ENT_QUOTES, 'UTF-8') ?></button>
+                    <button type="submit" class="btn btn-primary" id="save-payment-button"><?= htmlspecialchars($paymentUiText['save'], ENT_QUOTES, 'UTF-8') ?></button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <?php if ($paypal_account['Active'] ==1):?>
 <script src="https://www.paypal.com/sdk/js?client-id=<?= $paypal_account['Id'] ?>&currency=<?= $account['Currency'] ?>&enable-funding=venmo,paylater&buyer-country=<?= $account['Pais'] ?>"></script>
 
@@ -337,6 +436,7 @@
 
 const extraPctj = <?= json_encode((float)$extra_pctj) ?>;
 const paypalExtraPctj = <?= json_encode((float) $paypalExtraPctj) ?>;
+const paymentUiText = <?= json_encode($paymentUiText, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
 function getMontoPagoConExtra() {
     const monto = parseFloat($('#monto_pago').val()) || 0;
@@ -526,26 +626,68 @@ function render_pagos(response){
     const listado = document.getElementById('listado_pagos');
     const pagos = response.pagos;
 
-    // Limpiar la tabla antes de redibujar
     listado.innerHTML = '';
-
-    // Iterar sobre los pagos y crear las filas
     pagos.forEach(pay => {
-        const row = `
-            <tr>
-                <td style="text-align: center;">${pay.Id}</td>
-                <td style="text-align: center;">${pay.DateTime}</td>
-                <td style="text-align: center;">${pay.Platform}</td>
-                <td style="text-align: right;">$${pay.Amount}</td>
-                <td style="text-align: center;">${pay.Currency}</td>
-                <td style="text-align: center;">${pay.TransactionId}</td>
-                <td style="text-align: center;">${pay.Usuario}</td>
-            </tr>
-        `;
-        listado.insertAdjacentHTML('beforeend', row);
+        const row = document.createElement('tr');
+        const values = [
+            pay.Id,
+            pay.DateTime,
+            pay.Platform,
+            '$' + pay.Amount,
+            '$' + (pay.ExtraCharge || '0.00'),
+            pay.Currency,
+            pay.TransactionId,
+            pay.Usuario,
+            pay.Estatus === 'A' ? paymentUiText.active : paymentUiText.cancelled
+        ];
+
+        values.forEach((value, index) => {
+            const cell = document.createElement('td');
+            cell.style.textAlign = index === 3 || index === 4 ? 'right' : 'center';
+            cell.textContent = value == null ? '' : value;
+            row.appendChild(cell);
+        });
+
+        const actions = document.createElement('td');
+        actions.className = 'text-nowrap text-center';
+        const canManage = pay.Estatus === 'A' && ['efectivo', 'transferencia'].includes(String(pay.Platform).toLowerCase());
+        if (canManage) {
+            const editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.className = 'btn btn-sm btn-outline-primary edit-payment';
+            editButton.title = paymentUiText.edit;
+            editButton.setAttribute('aria-label', paymentUiText.edit);
+            const editIcon = document.createElement('i');
+            editIcon.className = 'fa-solid fa-pen-to-square';
+            editIcon.setAttribute('aria-hidden', 'true');
+            editButton.appendChild(editIcon);
+            editButton.dataset.paymentId = pay.Id;
+            editButton.dataset.amount = pay.Amount;
+            editButton.dataset.reference = pay.TransactionId || '';
+
+            const cancelButton = document.createElement('button');
+            cancelButton.type = 'button';
+            cancelButton.className = 'btn btn-sm btn-outline-danger cancel-payment ms-1';
+            cancelButton.title = paymentUiText.cancel;
+            cancelButton.setAttribute('aria-label', paymentUiText.cancel);
+            const cancelIcon = document.createElement('i');
+            cancelIcon.className = 'fa-solid fa-ban';
+            cancelIcon.setAttribute('aria-hidden', 'true');
+            cancelButton.appendChild(cancelIcon);
+            cancelButton.dataset.paymentId = pay.Id;
+            actions.append(editButton, cancelButton);
+        } else {
+            actions.textContent = '—';
+        }
+        row.appendChild(actions);
+        if (pay.Estatus !== 'A') {
+            row.classList.add('text-muted');
+        }
+        listado.appendChild(row);
     });
     
-    $('#AmountPaid').val(parseFloat($('#AmountPaid').val()) + (parseFloat($('#monto_pago').val()) || 0));
+    const activeAmount = pagos.reduce((total, pay) => total + (pay.Estatus === 'A' ? (parseFloat(pay.Amount) || 0) : 0), 0);
+    $('#AmountPaid').val(activeAmount.toFixed(2));
     $('#tipo_pago').val('')
     $('#refcia').val('');
     $('#monto_pago').val('0.00');
@@ -555,6 +697,80 @@ function render_pagos(response){
     actualizarResumenPago();
 
 }
+
+$('#listado_pagos').on('click', '.edit-payment', function() {
+    $('#edit_payment_id').val(this.dataset.paymentId);
+    $('#edit_payment_amount').val(this.dataset.amount);
+    $('#edit_payment_reference').val(this.dataset.reference);
+    $('#editPaymentModal').modal('show');
+});
+
+$('#editPaymentForm').on('submit', function(e) {
+    e.preventDefault();
+    const button = $('#save-payment-button');
+    button.prop('disabled', true);
+    $.ajax({
+        type: 'POST',
+        url: 'processpayment_cash_manage.php',
+        data: $(this).serialize() + '&action=edit&lead_id=' + encodeURIComponent($('#token').val()),
+        dataType: 'json',
+        success: function(response) {
+            if (response.status === 'success') {
+                window.location.reload();
+                return;
+            }
+            lanzarMensaje(response.description || paymentUiText.editError, 'error', 5000);
+            button.prop('disabled', false);
+        },
+        error: function(error) {
+            const message = error.responseJSON ? error.responseJSON.description : paymentUiText.editRequestError;
+            lanzarMensaje(message, 'error', 5000);
+            button.prop('disabled', false);
+        }
+    });
+});
+
+$('#listado_pagos').on('click', '.cancel-payment', function() {
+    const button = $(this);
+    Swal.fire({
+        icon: 'warning',
+        title: paymentUiText.confirmTitle,
+        text: paymentUiText.cancelConfirmation,
+        showCancelButton: true,
+        confirmButtonText: paymentUiText.confirmButton,
+        cancelButtonText: paymentUiText.dismissButton,
+        reverseButtons: true
+    }).then(function(result) {
+        if (!result.isConfirmed) {
+            return;
+        }
+
+        button.prop('disabled', true);
+        $.ajax({
+            type: 'POST',
+            url: 'processpayment_cash_manage.php',
+            data: {
+                action: 'cancel',
+                payment_id: button.data('paymentId'),
+                lead_id: $('#token').val()
+            },
+            dataType: 'json',
+            success: function(response) {
+                if (response.status === 'success') {
+                    window.location.reload();
+                    return;
+                }
+                lanzarMensaje(response.description || paymentUiText.cancelError, 'error', 5000);
+                button.prop('disabled', false);
+            },
+            error: function(error) {
+                const message = error.responseJSON ? error.responseJSON.description : paymentUiText.cancelRequestError;
+                lanzarMensaje(message, 'error', 5000);
+                button.prop('disabled', false);
+            }
+        });
+    });
+});
 
 </script>
 

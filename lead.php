@@ -130,7 +130,7 @@ include_once 'head.php';
             $stmt->execute();
             $UUID = $stmt->fetch(PDO::FETCH_ASSOC);      
 
-            $query = "select SUM(amount) as Monto FROM payments WHERE IdLead = ?";
+            $query = "select SUM(amount) as Monto FROM payments WHERE IdLead = ? AND Estatus = 'A'";
             $stmt = $db->prepare($query);
             $stmt->bindParam(1, $IdLead);
             $stmt->execute();

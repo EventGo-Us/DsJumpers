@@ -49,6 +49,7 @@ include_once 'head.php';
     $paymentAccount = $stmt->fetch(PDO::FETCH_ASSOC);
 ?>
 <link rel="stylesheet" href="css/lead.css" />
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <style>
         @media only screen and (max-width: 600px) {
             .responsive-table { width: 100% !important; }
@@ -605,6 +606,86 @@ function inicializarSelectDescuento(selector) {
 
 
 
+    function datosContactoNuevo() {
+        const celular = $('#Cell').is('select')
+            ? ($('#Cell').find(':selected').text() || '').trim()
+            : ($('#Cell').val() || '').trim();
+
+        return {
+            Direccion: $('#Street').val() || '',
+            Pais: $('#Country').val() || '',
+            Estado: $('#State').val() || '',
+            Ciudad: $('#City').val() || '',
+            CP: $('#Zip').val() || '',
+            TelefonoCelular: celular,
+            Correo: $('#CustomerEmail').val() || '',
+            Notas: $('#CustomerNote').val() || ''
+        };
+    }
+
+    function confirmarCambioTipoContacto(tipoDestino, selectorOrigen, event, data) {
+        const cambiaOrganizacion = tipoDestino === 'customer' && Number($('#IdOrganization').val()) > 0;
+        const cambiaCliente = tipoDestino === 'organization' && Number($('#IdCustomer').val()) > 0;
+        if (!cambiaOrganizacion && !cambiaCliente) {
+            return true;
+        }
+
+        event.preventDefault();
+        const selectElement = event.currentTarget;
+        const idiomaContacto = '<?= strtolower(substr((string) $Idioma, 0, 2)) ?>';
+        const textos = idiomaContacto === 'en'
+            ? {
+                title: 'Change contact type?',
+                organizationToCustomer: 'An organization is selected. Do you want to switch to a customer?',
+                customerToOrganization: 'A customer is selected. Do you want to switch to an organization?',
+                confirm: 'Yes, switch',
+                cancel: 'Cancel'
+            }
+            : {
+                title: '¿Cambiar tipo de contacto?',
+                organizationToCustomer: 'Hay una organización seleccionada. ¿Deseas cambiar a un cliente?',
+                customerToOrganization: 'Hay un cliente seleccionado. ¿Deseas cambiar a una organización?',
+                confirm: 'Sí, cambiar',
+                cancel: 'Cancelar'
+            };
+
+        Swal.fire({
+            icon: 'question',
+            title: textos.title,
+            text: cambiaOrganizacion ? textos.organizationToCustomer : textos.customerToOrganization,
+            showCancelButton: true,
+            confirmButtonText: textos.confirm,
+            cancelButtonText: textos.cancel,
+            reverseButtons: true
+        }).then(function (result) {
+            if (!result.isConfirmed) {
+                return;
+            }
+
+            if (cambiaOrganizacion) {
+                $('#IdOrganization').val('');
+                $('#Organization').val(null).trigger('change.select2');
+            } else {
+                $('#IdCustomer').val('');
+                $('#Customer').val(null).trigger('change.select2');
+                if (selectorOrigen !== 'cell' && $('#Cell').data('select2')) {
+                    $('#Cell').val(null).trigger('change.select2');
+                }
+            }
+
+            const $select = $(selectElement);
+            const optionExists = Array.from(selectElement.options).some(function (option) {
+                return option.value === String(data.id);
+            });
+            if (!optionExists) {
+                $select.append(new Option(data.text, data.id, true, true));
+            }
+            $select.val(String(data.id)).trigger('change.select2');
+            $select.trigger({ type: 'select2:select', params: { data: data } });
+        });
+        return false;
+    }
+
     var $select = $('#Organization').select2({
         theme: "bootstrap-5",
         width: '100%',
@@ -647,6 +728,13 @@ function inicializarSelectDescuento(selector) {
         templateSelection: formatRepo
     });
 
+    $select.on('select2:selecting', function (e) {
+        var data = e.params.args && e.params.args.data;
+        if (data) {
+            confirmarCambioTipoContacto('organization', 'organization', e, data);
+        }
+    });
+
     // USA ESTE MÉTODO PARA CAPTURAR LA SELECCIÓN
     $select.on('select2:select', function (e) {
         var data = e.params.data;
@@ -683,7 +771,7 @@ function inicializarSelectDescuento(selector) {
                 'Authorization': 'Bearer ' + TOKEN,
                 'Content-Type': 'application/json' 
             },
-            data: JSON.stringify({ nombre: nombreNuevo }),
+            data: JSON.stringify(Object.assign({ nombre: nombreNuevo }, datosContactoNuevo())),
             success: function (response) {
                 // Importante: La API debe retornar el ID asignado
                 // response = { id: 500, nombre: 'Empresa Nueva' }
@@ -837,6 +925,13 @@ function inicializarSelectDescuento(selector) {
         templateSelection: formatRepo   // Cómo se ve cuando ya se seleccionó
     });
 
+    $selectcustomer.on('select2:selecting', function (e) {
+        var data = e.params.args && e.params.args.data;
+        if (data) {
+            confirmarCambioTipoContacto('customer', 'customer', e, data);
+        }
+    });
+
     $selectcustomer.on('select2:select', function (e) {
         var data = e.params.data;
         
@@ -920,6 +1015,17 @@ function inicializarSelectDescuento(selector) {
         templateSelection: formatRepo   // Cómo se ve cuando ya se seleccionó
     });
 
+    $selectCell.on('select2:selecting', function (e) {
+        var data = e.params.args && e.params.args.data;
+        var tipoDestino = 'customer';
+        if (data && !data.newTag && String(data.id).split('-')[1] === 'O') {
+            tipoDestino = 'organization';
+        }
+        if (data) {
+            confirmarCambioTipoContacto(tipoDestino, 'cell', e, data);
+        }
+    });
+
     $selectCell.on('select2:select', function (e) {
         var data = e.params.data;
         
@@ -972,7 +1078,10 @@ function inicializarSelectDescuento(selector) {
                 'Authorization': 'Bearer ' + TOKEN,
                 'Content-Type': 'application/json' 
             },
-            data: JSON.stringify({ nombre: nombreNuevo,cell: cellNuevo }),
+            data: JSON.stringify(Object.assign(
+                { nombre: nombreNuevo, cell: cellNuevo },
+                datosContactoNuevo()
+            )),
             success: function (response) {
                 // Importante: La API debe retornar el ID asignado
                 // response = { id: 500, nombre: 'Empresa Nueva' }

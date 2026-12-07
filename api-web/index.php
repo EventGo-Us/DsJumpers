@@ -4576,6 +4576,12 @@ GROUP BY rp.Producto_sp
             $stmt->bindParam(':DateE', $fechaE_db);
             $stmt->bindParam(':DateSS', $fechaS_db);
             $stmt->bindParam(':DateEE', $fechaE_db);            
+            error_log('[get_products_categories availability] SQL: ' . $query . ' | params: ' . json_encode([
+                ':DateS' => $fechaS_db,
+                ':DateE' => $fechaE_db,
+                ':DateSS' => $fechaS_db,
+                ':DateEE' => $fechaE_db,
+            ], JSON_UNESCAPED_UNICODE));
             $stmt->execute();                
             $ocupados = $stmt->fetchAll(PDO::FETCH_ASSOC);                
             $cantidadesOcupadas = array_column($ocupados, 'Quantity', 'IdProduct');                
@@ -5344,6 +5350,12 @@ GROUP BY rp.Producto_sp
     $stmt->bindParam(':DateE', $fechaE_db);
     $stmt->bindParam(':DateSS', $fechaS_db);
     $stmt->bindParam(':DateEE', $fechaE_db);            
+    error_log('[precios availability] SQL: ' . $query . ' | params: ' . json_encode([
+        ':DateS' => $fechaS_db,
+        ':DateE' => $fechaE_db,
+        ':DateSS' => $fechaS_db,
+        ':DateEE' => $fechaE_db,
+    ], JSON_UNESCAPED_UNICODE));
     $stmt->execute();                
     $ocupados = $stmt->fetchAll(PDO::FETCH_ASSOC);                
     $cantidadesOcupadas = array_column($ocupados, 'Quantity', 'IdProduct');                

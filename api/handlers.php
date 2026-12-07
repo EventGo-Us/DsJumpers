@@ -2414,9 +2414,20 @@ function save_organization($table_name,$db, $method, $id, $data){
     global $IDS;
     switch ($method) {
         case 'POST': 
-            $query = "INSERT INTO  organizations (Nombre,Estatus,FechaCreacion,FechaCambio) VALUES(:nombre,'A',now(),now()) ";
+                        $query = "INSERT INTO organizations
+                                                (Nombre, Direccion, Pais, Estado, Ciudad, CP, TelefonoCelular, Correo, Notas, Estatus, FechaCreacion, FechaCambio)
+                                            VALUES
+                                                (:nombre, :direccion, :pais, :estado, :ciudad, :cp, :celular, :correo, :notas, 'A', now(), now())";
             $stmt = $db->prepare($query);
             $stmt->bindValue(":nombre", $data->{'nombre'});
+                        $stmt->bindValue(":direccion", $data->{'Direccion'} ?? '');
+                        $stmt->bindValue(":pais", $data->{'Pais'} ?? '');
+                        $stmt->bindValue(":estado", $data->{'Estado'} ?? '');
+                        $stmt->bindValue(":ciudad", $data->{'Ciudad'} ?? '');
+                        $stmt->bindValue(":cp", $data->{'CP'} ?? '');
+                        $stmt->bindValue(":celular", $data->{'TelefonoCelular'} ?? '');
+                        $stmt->bindValue(":correo", $data->{'Correo'} ?? '');
+                        $stmt->bindValue(":notas", $data->{'Notas'} ?? '');
             
             if ($stmt->execute()) {
 
@@ -2505,22 +2516,33 @@ function save_customer($table_name,$db, $method, $id, $data){
     global $IDS;
     switch ($method) {
         case 'POST': 
+            $nombre = '';
+            $apellidos = '';
             if ($data->{'nombre'} != ""){
                 $resultado = dividirNombreCompleto($data->{'nombre'});
-
-                $query = "INSERT INTO  customers (Nombres,Apellidos,Estatus,FechaCreacion,FechaCambio) VALUES(:nombre,:apellidos,'A',now(),now()) ";
-                $stmt = $db->prepare($query);
-                $stmt->bindValue(":nombre",$resultado['nombres']);
-                $stmt->bindValue(":apellidos",$resultado['apellido_paterno']." ".$resultado['apellido_materno'] );                
+                $nombre = $resultado['nombres'];
+                $apellidos = $resultado['apellido_paterno'] . " " . $resultado['apellido_materno'];
             }
-            else{
-                $query = "INSERT INTO  customers (TelefonoCelular,Estatus,FechaCreacion,FechaCambio) VALUES(:telefonocelular,'A',now(),now()) ";
-                $stmt = $db->prepare($query);
-                $stmt->bindValue(":telefonocelular",$data->{'cell'});
 
-            }
+            $query = "INSERT INTO customers
+                        (Nombres, Apellidos, TelefonoCelular, Direccion, Pais, Estado, Ciudad, CP, Correo, Notas, Estatus, FechaCreacion, FechaCambio)
+                      VALUES
+                        (:nombre, :apellidos, :celular, :direccion, :pais, :estado, :ciudad, :cp, :correo, :notas, 'A', now(), now())";
+            $stmt = $db->prepare($query);
+            $stmt->execute([
+                ':nombre' => $nombre,
+                ':apellidos' => $apellidos,
+                ':celular' => $data->{'cell'} ?? '',
+                ':direccion' => $data->{'Direccion'} ?? '',
+                ':pais' => $data->{'Pais'} ?? '',
+                ':estado' => $data->{'Estado'} ?? '',
+                ':ciudad' => $data->{'Ciudad'} ?? '',
+                ':cp' => $data->{'CP'} ?? '',
+                ':correo' => $data->{'Correo'} ?? '',
+                ':notas' => $data->{'Notas'} ?? '',
+            ]);
             
-            if ($stmt->execute()) {
+            if ($stmt->rowCount() > 0) {
 
                 $lastInsertId = $db->lastInsertId();
                 $InsertLog ="INSERT INTO log (FechaHora,Usuario,Tabla,Id,Id2,Tipo,Log) VALUES(now(),'','customers',$lastInsertId,0,'I','Registro Insertado')";
@@ -3280,6 +3302,15 @@ function lead_auto_save($table_name,$db, $method, $id, $data){
     $account = $stmt->fetch(PDO::FETCH_ASSOC);    
 
     $h = $data->header;
+    $organizationId = (int) ($h->Organization ?? 0);
+    $customerId = (int) ($h->Customer ?? 0);
+    if ($customerId > 0) {
+        $organizationId = 0;
+    } elseif ($organizationId > 0) {
+        $customerId = 0;
+    }
+    $h->Organization = $organizationId;
+    $h->Customer = $customerId;
 
     $idLead = (!empty($h->IdLead)) ? $h->IdLead : null;
     

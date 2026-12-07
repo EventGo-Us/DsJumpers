@@ -84,7 +84,10 @@
                 <div class="input-group input-group-sm">
                     <input type="text" class="form-control" id="Street" name="Street" autocomplete="off">
                     
-                    <span class="input-group-text bg-light" style="cursor: pointer;" ><i class="fa-solid fa-file-export " onclick="copy_ad()"></i></span>
+                    <span class="input-group-text bg-light" style="cursor: pointer;"  title="<?= $Idioma === 'en' ? 'Export to venue address' : 'Exportar dirección a evento' ?>"><i class="fa-solid fa-file-export " onclick="copy_ad()"></i></span>
+                    <button type="button" class="input-group-text bg-light" onclick="copy_venue_address_to_contact()" title="<?= $Idioma === 'en' ? 'Import venue address' : 'Importar dirección del evento' ?>" aria-label="<?= $Idioma === 'en' ? 'Import venue address' : 'Importar dirección del venue' ?>">
+                        <i class="fa-solid fa-file-import"></i>
+                    </button>
                 </div>    
                 <div id="lista-sugerencias" class="sugerencias"></div>                
             </div>              

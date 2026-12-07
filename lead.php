@@ -855,6 +855,35 @@ function inicializarSelectDescuento(selector) {
         }
     }    
 
+    window.copy_venue_address_to_contact = function () {
+        const venueAddress = {
+            street: ($('#EventStreet').val() || '').trim(),
+            country: $('#EventCountry').val() || '',
+            state: $('#EventState').val() || '',
+            city: ($('#EventCity').val() || '').trim(),
+            zip: ($('#EventZip').val() || '').trim()
+        };
+
+        if (!Object.values(venueAddress).some(value => String(value).trim() !== '')) {
+            lanzarMensaje('<?= $Idioma === 'en' ? 'There is no venue address to import.' : 'No hay una dirección del venue para importar.' ?>', 'alerta');
+            return;
+        }
+
+        clearTimeout(autoSaveTimer);
+        customerDataLoadCount++;
+        try {
+            $('#Street').val(venueAddress.street);
+            $('#Country').val(venueAddress.country).trigger('change');
+            $('#State').val(venueAddress.state).trigger('change');
+            $('#City').val(venueAddress.city);
+            $('#Zip').val(venueAddress.zip);
+        } finally {
+            customerDataLoadCount = Math.max(0, customerDataLoadCount - 1);
+        }
+
+        triggerAutoSave();
+    };
+
 
     $('#customers select, #customers input[type="checkbox"]').on('change', function() {
         if (customerDataLoadCount > 0) {

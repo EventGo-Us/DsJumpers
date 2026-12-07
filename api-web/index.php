@@ -3282,7 +3282,7 @@ function sales_customer_register($table_name,$db, $method, $id, $data){
 
         } catch (PDOException $e) {
             // Log interno del error para depuración en desarrollo (no exponer detalles crudos al cliente)
-            error_log("Error de Registro PDO: " . $e->getMessage());
+            //error_log("Error de Registro PDO: " . $e->getMessage());
             
             echo json_encode([
                 'success' => false, 
@@ -3348,7 +3348,7 @@ try {
     }
 
 } catch (PDOException $e) {
-    error_log("Error de Login PDO: " . $e->getMessage());
+    //error_log("Error de Login PDO: " . $e->getMessage());
     echo json_encode([
         'success' => false,
         'message' => 'Error interno en el servidor de accesos. Inténtalo más tarde.'
@@ -3742,7 +3742,7 @@ function get_blackout_dates($db, $method){
             'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)
         ]);
     } catch (PDOException $e) {
-        error_log('Error al consultar fechas no operativas: ' . $e->getMessage());
+        //error_log('Error al consultar fechas no operativas: ' . $e->getMessage());
         http_response_code(500);
         echo json_encode(['status' => 'error', 'message' => 'No se pudieron consultar las fechas no operativas.']);
     }
@@ -4576,12 +4576,12 @@ GROUP BY rp.Producto_sp
             $stmt->bindParam(':DateE', $fechaE_db);
             $stmt->bindParam(':DateSS', $fechaS_db);
             $stmt->bindParam(':DateEE', $fechaE_db);            
-            error_log('[get_products_categories availability] SQL: ' . $query . ' | params: ' . json_encode([
-                ':DateS' => $fechaS_db,
-                ':DateE' => $fechaE_db,
-                ':DateSS' => $fechaS_db,
-                ':DateEE' => $fechaE_db,
-            ], JSON_UNESCAPED_UNICODE));
+            //error_log('[get_products_categories availability] SQL: ' . $query . ' | params: ' . json_encode([
+            //    ':DateS' => $fechaS_db,
+            //    ':DateE' => $fechaE_db,
+            //    ':DateSS' => $fechaS_db,
+            //    ':DateEE' => $fechaE_db,
+            //], JSON_UNESCAPED_UNICODE));
             $stmt->execute();                
             $ocupados = $stmt->fetchAll(PDO::FETCH_ASSOC);                
             $cantidadesOcupadas = array_column($ocupados, 'Quantity', 'IdProduct');                
@@ -5350,12 +5350,12 @@ GROUP BY rp.Producto_sp
     $stmt->bindParam(':DateE', $fechaE_db);
     $stmt->bindParam(':DateSS', $fechaS_db);
     $stmt->bindParam(':DateEE', $fechaE_db);            
-    error_log('[precios availability] SQL: ' . $query . ' | params: ' . json_encode([
-        ':DateS' => $fechaS_db,
-        ':DateE' => $fechaE_db,
-        ':DateSS' => $fechaS_db,
-        ':DateEE' => $fechaE_db,
-    ], JSON_UNESCAPED_UNICODE));
+    //error_log('[precios availability] SQL: ' . $query . ' | params: ' . json_encode([
+    //    ':DateS' => $fechaS_db,
+    //    ':DateE' => $fechaE_db,
+    //    ':DateSS' => $fechaS_db,
+    //    ':DateEE' => $fechaE_db,
+    //], JSON_UNESCAPED_UNICODE));
     $stmt->execute();                
     $ocupados = $stmt->fetchAll(PDO::FETCH_ASSOC);                
     $cantidadesOcupadas = array_column($ocupados, 'Quantity', 'IdProduct');                

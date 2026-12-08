@@ -349,6 +349,9 @@ switch ($resource) {
 	    $Traducciones = Traducciones('account',$lng,$db);            
         account($resource,$db, $method, $id, $data);
     break;   
+    case 'google_reviews':
+        google_reviews($db, $method);
+    break;
     case 'sendmail':
 	    $Traducciones = Traducciones('sendmail',$lng,$db);        
         sendmail($resource,$db, $method, $id, $data);
@@ -2260,6 +2263,136 @@ function account($table_name,$db, $method, $id, $data){
         break;
     }      
 }            
+function google_reviews($db, $method){
+    global $lng;
+
+    if ($method !== 'GET') {
+        http_response_code(405);
+        echo json_encode(['status' => 'error', 'message' => 'Method not allowed.']);
+        return;
+    }
+
+    try {
+        $accountStmt = $db->query("SELECT PlaceID FROM account LIMIT 1");
+        $placeId = trim((string) $accountStmt->fetchColumn());
+        if ($placeId === '') {
+            http_response_code(200);
+            echo json_encode(['status' => 'success', 'reviews' => []]);
+            return;
+        }
+
+        if (!defined('GOOGLE_API_KEY') || trim((string) GOOGLE_API_KEY) === '') {
+            error_log('Google reviews request failed: API key is not configured.');
+            http_response_code(503);
+            echo json_encode(['status' => 'error', 'message' => 'Google reviews are unavailable.']);
+            return;
+        }
+
+        $language = strtolower(trim((string) $lng));
+        $language = in_array($language, ['es', 'en'], true) ? $language : 'es';
+        $cacheKey = hash('sha256', $placeId . "\0" . $language);
+
+        $db->exec(
+            'CREATE TABLE IF NOT EXISTS google_reviews_cache (
+                cache_key CHAR(64) NOT NULL,
+                place_id VARCHAR(255) NOT NULL,
+                language_code CHAR(2) NOT NULL,
+                reviews_json LONGTEXT NOT NULL,
+                cached_at DATETIME NOT NULL,
+                PRIMARY KEY (cache_key)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
+
+        $cacheStmt = $db->prepare(
+            'SELECT reviews_json
+             FROM google_reviews_cache
+             WHERE cache_key = :cache_key
+               AND cached_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)'
+        );
+        $cacheStmt->execute([':cache_key' => $cacheKey]);
+        $cachedReviews = $cacheStmt->fetchColumn();
+        if ($cachedReviews !== false) {
+            $reviews = json_decode($cachedReviews, true);
+            if (is_array($reviews)) {
+                http_response_code(200);
+                echo json_encode(['status' => 'success', 'reviews' => $reviews]);
+                return;
+            }
+        }
+
+        $url = 'https://places.googleapis.com/v1/places/' . rawurlencode($placeId)
+            . '?languageCode=' . rawurlencode($language);
+        $curl = curl_init($url);
+        if ($curl === false) {
+            throw new RuntimeException('Unable to initialize the Google Places request.');
+        }
+
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => [
+                'X-Goog-Api-Key: ' . GOOGLE_API_KEY,
+                'X-Goog-FieldMask: displayName,reviews',
+            ],
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_CONNECTTIMEOUT => 5,
+        ]);
+
+        $response = curl_exec($curl);
+        $httpCode = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($curl);
+        curl_close($curl);
+
+        if ($response === false || $httpCode < 200 || $httpCode >= 300) {
+            error_log('Google reviews request failed. HTTP status: ' . $httpCode . '. ' . $curlError);
+            http_response_code(502);
+            echo json_encode(['status' => 'error', 'message' => 'Google reviews are temporarily unavailable.']);
+            return;
+        }
+
+        $result = json_decode($response, true);
+        if (!is_array($result) || json_last_error() !== JSON_ERROR_NONE) {
+            error_log('Google reviews request returned invalid JSON.');
+            http_response_code(502);
+            echo json_encode(['status' => 'error', 'message' => 'Google reviews are temporarily unavailable.']);
+            return;
+        }
+
+        $reviews = isset($result['reviews']) && is_array($result['reviews'])
+            ? $result['reviews']
+            : [];
+        $reviewsJson = json_encode($reviews);
+        if ($reviewsJson === false) {
+            throw new RuntimeException('Unable to encode Google reviews for caching.');
+        }
+
+        $saveStmt = $db->prepare(
+            'INSERT INTO google_reviews_cache (cache_key, place_id, language_code, reviews_json, cached_at)
+             VALUES (:cache_key, :place_id, :language_code, :reviews_json, NOW())
+             ON DUPLICATE KEY UPDATE
+                place_id = VALUES(place_id),
+                language_code = VALUES(language_code),
+                reviews_json = VALUES(reviews_json),
+                cached_at = VALUES(cached_at)'
+        );
+        $saveStmt->execute([
+            ':cache_key' => $cacheKey,
+            ':place_id' => $placeId,
+            ':language_code' => $language,
+            ':reviews_json' => $reviewsJson,
+        ]);
+
+        http_response_code(200);
+        echo json_encode(['status' => 'success', 'reviews' => $reviews]);
+    } catch (PDOException $exception) {
+        error_log('Google reviews API database error: ' . $exception->getMessage());
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Google reviews are temporarily unavailable.']);
+    } catch (RuntimeException $exception) {
+        error_log('Google reviews API error: ' . $exception->getMessage());
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Google reviews are temporarily unavailable.']);
+    }
+}
 function sendbook($table_name,$db, $method, $id, $data){
     global $IDS;
     global $lng;

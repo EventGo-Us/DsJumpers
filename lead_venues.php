@@ -22,7 +22,9 @@
             <div class="grupo-campo">
                 <div class="input-group input-group-sm">
                     <input type="text" class="form-control" id="EventStreet" name="EventStreet" autocomplete="off">
-                    
+                    <button type="button" class="input-group-text bg-light" onclick="copy_venue_address_to_contact()" title="<?= $Idioma === 'en' ? 'Export address to client' : 'Exportar dirección al cliente' ?>" aria-label="<?= $Idioma === 'en' ? 'Export address to client' : 'Exportar dirección al cliente' ?>">
+                        <i class="fa-solid fa-file-export"></i>
+                    </button>                    
                     <span class="input-group-text bg-light" style="cursor: pointer;"><i class="fa-solid fa-map-location-dot" onclick="abrirRutaGoogleMaps()"></i></span>
                 </div>    
                 <div id="lista-sugerencias_2" class="sugerencias"></div>

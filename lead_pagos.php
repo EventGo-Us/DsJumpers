@@ -8,6 +8,7 @@
             'cancelled' => 'Cancelled',
             'edit' => 'Edit payment',
             'cancel' => 'Cancel payment',
+            'refund' => 'Register refund',
             'editTitle' => 'Edit payment',
             'amount' => 'Amount',
             'reference' => 'Reference',
@@ -20,7 +21,18 @@
             'editError' => 'Could not update the payment.',
             'cancelError' => 'Could not cancel the payment.',
             'editRequestError' => 'An error occurred while updating the payment.',
-            'cancelRequestError' => 'An error occurred while cancelling the payment.'
+            'cancelRequestError' => 'An error occurred while cancelling the payment.',
+            'refundTitle' => 'Register a refund',
+            'refundAmount' => 'Amount to refund',
+            'refundAvailable' => 'Available to refund',
+            'refundMethod' => 'Refund method',
+            'refundCash' => 'Cash',
+            'refundTransfer' => 'Bank transfer',
+            'refundConfirmation' => 'This records a manual refund only; it will not request a refund from the payment provider.',
+            'refundConfirmButton' => 'Register refund',
+            'refundError' => 'Could not register the refund.',
+            'refundRequestError' => 'An error occurred while registering the refund.',
+            'refundValidation' => 'Enter an amount greater than zero and no greater than the refundable balance.'
         ]
         : [
             'status' => 'Estado',
@@ -29,6 +41,7 @@
             'cancelled' => 'Cancelado',
             'edit' => 'Editar pago',
             'cancel' => 'Cancelar pago',
+            'refund' => 'Registrar devolución',
             'editTitle' => 'Editar pago',
             'amount' => 'Monto',
             'reference' => 'Referencia',
@@ -41,7 +54,18 @@
             'editError' => 'No se pudo actualizar el pago.',
             'cancelError' => 'No se pudo cancelar el pago.',
             'editRequestError' => 'Ocurrió un error al actualizar el pago.',
-            'cancelRequestError' => 'Ocurrió un error al cancelar el pago.'
+            'cancelRequestError' => 'Ocurrió un error al cancelar el pago.',
+            'refundTitle' => 'Registrar devolución',
+            'refundAmount' => 'Monto a reembolsar',
+            'refundAvailable' => 'Disponible para devolución',
+            'refundMethod' => 'Método de devolución',
+            'refundCash' => 'Efectivo',
+            'refundTransfer' => 'Transferencia',
+            'refundConfirmation' => 'Esto registra una devolución manual; no solicita un reembolso a la plataforma de pago.',
+            'refundConfirmButton' => 'Registrar reembolso',
+            'refundError' => 'No se pudo registrar el reembolso.',
+            'refundRequestError' => 'Ocurrió un error al registrar el reembolso.',
+            'refundValidation' => 'Ingresa un monto mayor a cero y no mayor al saldo reembolsable.'
         ];
     $PayPlatform = $account['Pay_platform'];
     $percentageTable = $PayPlatform === 'OPAY' ? 'opay_account' : 'square_account';
@@ -53,6 +77,18 @@
     $paypalExtraPctj = (int) ($paypal_account['extracharge'] ?? 0) === 1
         ? (float) ($paypal_account['percentage'] ?? 0) / 100
         : 0;
+
+    $stmt = $db->prepare('SELECT * FROM payments WHERE IdLead = ? ORDER BY Id');
+    $stmt->execute([$IdLead]);
+    $payments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $leadRefundableCents = 0;
+    foreach ($payments as $payment) {
+        if (($payment['Estatus'] ?? '') === 'A' && in_array(($payment['Type'] ?? ''), ['Pay', 'Dev'], true)) {
+            $leadRefundableCents += (int) round((float) $payment['Amount'] * 100);
+        }
+    }
+    $leadRefundableCents = max(0, $leadRefundableCents);
+    $leadRefundableAmount = $leadRefundableCents / 100;
 ?>
     <script type="text/javascript" src="https://openpay.s3.amazonaws.com/openpay.v1.min.js"></script>
     <script type='text/javascript' src="https://openpay.s3.amazonaws.com/openpay-data.v1.min.js"></script>
@@ -69,10 +105,14 @@
             <div class="border p-3">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h5 class="m-0"><?= Trd(119) ?></h5>
-                    <!-- Botón para mostrar el formulario -->
-                    <button class="btn btn-outline-dark btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseForm">
-                        + <?= Trd(120) ?>
-                    </button>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-outline-success btn-sm" id="btn-toggle-refund" type="button" data-bs-toggle="collapse" data-bs-target="#collapseRefundForm" <?= $leadRefundableCents <= 0 ? 'disabled' : '' ?>>
+                            + <?= htmlspecialchars($paymentUiText['refund'], ENT_QUOTES, 'UTF-8') ?>
+                        </button>
+                        <button class="btn btn-outline-dark btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseForm">
+                            + <?= Trd(120) ?>
+                        </button>
+                    </div>
                 </div>
                 
                 <div class="table-responsive">
@@ -93,14 +133,11 @@
                         </thead>
                         <tbody id="listado_pagos">
                             <?php
-                                $query = "select * FROM payments WHERE IdLead = ?";
-                                $stmt = $db->prepare($query);
-                                $stmt->bindParam(1, $IdLead);
-                                $stmt->execute();
-                                $payments = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                 if ($payments) {
                                     foreach ($payments as $pay) {
-                                    $canManagePayment = in_array(strtolower(trim((string) $pay['Platform'])), ['efectivo', 'transferencia'], true)
+                                    $isOriginalPayment = ($pay['Type'] ?? '') === 'Pay';
+                                    $canManagePayment = $isOriginalPayment
+                                        && in_array(strtolower(trim((string) $pay['Platform'])), ['efectivo', 'transferencia'], true)
                                         && ($pay['Estatus'] ?? '') === 'A';
                                     ?>
                                         <tr class="<?= ($pay['Estatus'] ?? '') === 'A' ? '' : 'text-muted' ?>">
@@ -131,7 +168,8 @@
                                                         <i class="fa-solid fa-ban" aria-hidden="true"></i>
                                                         <span class="visually-hidden"><?= htmlspecialchars($paymentUiText['cancel'], ENT_QUOTES, 'UTF-8') ?></span>
                                                     </button>
-                                                <?php else: ?>
+                                                <?php endif; ?>
+                                                <?php if (!$canManagePayment): ?>
                                                     <span class="text-muted">—</span>
                                                 <?php endif; ?>
                                             </td>
@@ -143,6 +181,37 @@
                         </tbody>
                     </table>
                 </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6 mx-auto collapse mt-3" id="collapseRefundForm">
+            <div class="border p-4 bg-light">
+                <h6 class="mb-2"><?= htmlspecialchars($paymentUiText['refundTitle'], ENT_QUOTES, 'UTF-8') ?></h6>
+                <p class="small text-muted"><?= htmlspecialchars($paymentUiText['refundConfirmation'], ENT_QUOTES, 'UTF-8') ?></p>
+                <p class="small fw-bold">
+                    <?= htmlspecialchars($paymentUiText['refundAvailable'], ENT_QUOTES, 'UTF-8') ?>:
+                    $<span id="refund-available-amount"><?= number_format($leadRefundableAmount, 2) ?></span>
+                </p>
+                <form id="refundPaymentForm">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold" for="refund_amount"><?= htmlspecialchars($paymentUiText['refundAmount'], ENT_QUOTES, 'UTF-8') ?></label>
+                            <input type="number" class="form-control form-control-sm" id="refund_amount"
+                                min="0.01" max="<?= number_format($leadRefundableAmount, 2, '.', '') ?>"
+                                step="0.01" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label small fw-bold" for="refund_method"><?= htmlspecialchars($paymentUiText['refundMethod'], ENT_QUOTES, 'UTF-8') ?></label>
+                            <select class="form-select form-select-sm" id="refund_method" required>
+                                <option value="efectivo"><?= htmlspecialchars($paymentUiText['refundCash'], ENT_QUOTES, 'UTF-8') ?></option>
+                                <option value="transferencia"><?= htmlspecialchars($paymentUiText['refundTransfer'], ENT_QUOTES, 'UTF-8') ?></option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-sm" id="submit-refund-button" <?= $leadRefundableCents <= 0 ? 'disabled' : '' ?>>
+                        <?= htmlspecialchars($paymentUiText['refundConfirmButton'], ENT_QUOTES, 'UTF-8') ?>
+                    </button>
+                </form>
             </div>
         </div>
 
@@ -650,7 +719,9 @@ function render_pagos(response){
 
         const actions = document.createElement('td');
         actions.className = 'text-nowrap text-center';
-        const canManage = pay.Estatus === 'A' && ['efectivo', 'transferencia'].includes(String(pay.Platform).toLowerCase());
+        const canManage = pay.Type === 'Pay'
+            && pay.Estatus === 'A'
+            && ['efectivo', 'transferencia'].includes(String(pay.Platform).toLowerCase());
         if (canManage) {
             const editButton = document.createElement('button');
             editButton.type = 'button';
@@ -687,6 +758,16 @@ function render_pagos(response){
     });
     
     const activeAmount = pagos.reduce((total, pay) => total + (pay.Estatus === 'A' ? (parseFloat(pay.Amount) || 0) : 0), 0);
+    const refundableCents = pagos.reduce((total, pay) => {
+        if (pay.Estatus === 'A' && ['Pay', 'Dev'].includes(pay.Type)) {
+            return total + Math.round((parseFloat(pay.Amount) || 0) * 100);
+        }
+        return total;
+    }, 0);
+    const refundableAmount = Math.max(0, refundableCents) / 100;
+    $('#refund-available-amount').text(refundableAmount.toFixed(2));
+    $('#refund_amount').attr('max', refundableAmount.toFixed(2));
+    $('#btn-toggle-refund, #submit-refund-button').prop('disabled', refundableAmount <= 0);
     $('#AmountPaid').val(activeAmount.toFixed(2));
     $('#tipo_pago').val('')
     $('#refcia').val('');
@@ -765,6 +846,58 @@ $('#listado_pagos').on('click', '.cancel-payment', function() {
             },
             error: function(error) {
                 const message = error.responseJSON ? error.responseJSON.description : paymentUiText.cancelRequestError;
+                lanzarMensaje(message, 'error', 5000);
+                button.prop('disabled', false);
+            }
+        });
+    });
+});
+
+$('#refundPaymentForm').on('submit', function(e) {
+    e.preventDefault();
+
+    const amountCents = Math.round((parseFloat($('#refund_amount').val()) || 0) * 100);
+    const availableCents = Math.round((parseFloat($('#refund_amount').attr('max')) || 0) * 100);
+    if (amountCents <= 0 || amountCents > availableCents) {
+        lanzarMensaje(paymentUiText.refundValidation, 'alerta', 5000);
+        return;
+    }
+
+    const button = $('#submit-refund-button');
+    Swal.fire({
+        icon: 'warning',
+        title: paymentUiText.refundTitle,
+        text: paymentUiText.refundConfirmation,
+        showCancelButton: true,
+        confirmButtonText: paymentUiText.refundConfirmButton,
+        cancelButtonText: paymentUiText.dismissButton,
+        reverseButtons: true
+    }).then(function(result) {
+        if (!result.isConfirmed) {
+            return;
+        }
+
+        button.prop('disabled', true);
+        $.ajax({
+            type: 'POST',
+            url: 'processpayment_cash_manage.php',
+            data: {
+                action: 'refund',
+                lead_id: $('#token').val(),
+                amount: (amountCents / 100).toFixed(2),
+                refund_platform: $('#refund_method').val()
+            },
+            dataType: 'json',
+            success: function(response) {
+                if (response.status === 'success') {
+                    window.location.reload();
+                    return;
+                }
+                lanzarMensaje(response.description || paymentUiText.refundError, 'error', 5000);
+                button.prop('disabled', false);
+            },
+            error: function(error) {
+                const message = error.responseJSON ? error.responseJSON.description : paymentUiText.refundRequestError;
                 lanzarMensaje(message, 'error', 5000);
                 button.prop('disabled', false);
             }

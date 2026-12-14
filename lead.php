@@ -3640,6 +3640,10 @@ function ejecutarRenderizadoPicking($contenedor, $cuerpoTabla,$extracuerpoTabla,
                 echo "return;";
         ?>
 
+        if (!(Number(CurrentOrganization) > 0) && !(Number(CurrentCustomer) > 0)) {
+            return;
+        }
+
         const headerData = {
             IdLead : $('#IdLead').val(),
             FHI: $('#fechahorainicio').val(),

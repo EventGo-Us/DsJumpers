@@ -367,19 +367,14 @@ function handle_generic_crud($table_name,$db, $method, $id, $data) {
                 if ($Where != "" AND $FWhere != "" )
                     $Where=" WHERE ".$FWhere;
                 if ($categoryId > 0) {
-                    $categoryCondition = "EXISTS (
-                        SELECT 1
-                        FROM products_categories pc_category
-                        WHERE pc_category.Product = v_products.Id
-                          AND pc_category.Category = $categoryId
-                    )";
+                    $categoryCondition = " Category = $categoryId ";
                     $Where .= ($Where === '' ? ' WHERE ' : ' AND ') . $categoryCondition;
                 }
                 if ($table_name == 'related_products')
                     $Where.=" GROUP BY producto_r ";
                 //$count_query = "SELECT COUNT(*) as total FROM $v_table_name $Where";
                 $count_query = "SELECT COUNT(*) as total FROM $v_table_name $Where";
-                //echo $count_query;
+                //echo $count_query;die();
                 //if ($page == 2)
                 //    echo $count_query ." -- "; 
                 $count_stmt = $db->prepare($count_query);
@@ -537,12 +532,8 @@ function handle_generic_crud($table_name,$db, $method, $id, $data) {
                 if ($Where != "" AND $FFWhere != "" )
                     $Where=" WHERE ".$FFWhere;
                 if ($categoryId > 0) {
-                    $categoryCondition = "EXISTS (
-                        SELECT 1
-                        FROM products_categories pc_category
-                        WHERE pc_category.Product = v_products.Id
-                          AND pc_category.Category = $categoryId
-                    )";
+                    $categoryCondition = " Category = $categoryId
+                    ";
                     $Where .= ($Where === '' ? ' WHERE ' : ' AND ') . $categoryCondition;
                 }
 
@@ -3295,15 +3286,21 @@ function lead_auto_save($table_name,$db, $method, $id, $data){
         exit;
     }
 
+    $h = $data->header;
+    $organizationId = (int) ($h->Organization ?? 0);
+    $customerId = (int) ($h->Customer ?? 0);
+    if ($organizationId <= 0 && $customerId <= 0) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Se requiere un cliente o una organización para guardar el evento."]);
+        return;
+    }
+
     $sql = "SELECT * FROM account";
     $stmt = $db->prepare($sql);
     //$stmt->bindValue(":name", $data->Product); 
     $stmt->execute();
     $account = $stmt->fetch(PDO::FETCH_ASSOC);    
 
-    $h = $data->header;
-    $organizationId = (int) ($h->Organization ?? 0);
-    $customerId = (int) ($h->Customer ?? 0);
     if ($customerId > 0) {
         $organizationId = 0;
     } elseif ($organizationId > 0) {

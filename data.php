@@ -30,7 +30,7 @@ header('Content-Type: application/json');
                             INNER JOIN products AS `products A` ON lead_detail.IdProduct = `products A`.Id
                             INNER JOIN products_categories ON `products A`.Id = products_categories.Product
                             INNER JOIN categories ON products_categories.Category = categories.Id
-                        WHERE lead.StartDateTime BETWEEN :fecha_inicio AND :fecha_fin
+                        WHERE lead.StartDateTime BETWEEN :fecha_inicio AND :fecha_fin AND lead.Status IN ('Pending','confirmed')
                         GROUP BY categories.Nombre";
 
                 try {
@@ -84,7 +84,7 @@ header('Content-Type: application/json');
                             lead
                             INNER JOIN lead_detail ON lead.Id = lead_detail.IdLead
                         WHERE 
-                            lead.StartDateTime BETWEEN :fecha_inicio AND :fecha_fin
+                            lead.StartDateTime BETWEEN :fecha_inicio AND :fecha_fin  AND lead.Status IN ('Pending','confirmed')
                         GROUP BY 
                             MONTH(lead.StartDateTime)
                         ORDER BY 
@@ -154,7 +154,7 @@ header('Content-Type: application/json');
                             INNER JOIN lead_detail ON lead.Id = lead_detail.IdLead
                             INNER JOIN products AS `products A` ON lead_detail.IdProduct = `products A`.Id
                         WHERE 
-                            lead.StartDateTime BETWEEN :fecha_inicio AND :fecha_fin
+                            lead.StartDateTime BETWEEN :fecha_inicio AND :fecha_fin  AND lead.Status IN ('Pending','confirmed')
                         GROUP BY
                             `products A`.Id, `products A`.`Name`
                         ORDER BY 
@@ -191,7 +191,7 @@ header('Content-Type: application/json');
                                 INNER JOIN lead ON payments.IdLead = lead.Id
                             WHERE 
                                 payments.Estatus = 'A' 
-                                AND YEAR(lead.StartDateTime) = :anio
+                                AND YEAR(lead.StartDateTime) = :anio  AND lead.Status IN ('Pending','confirmed')
                             GROUP BY 
                                 lead.Id
                         ) AS sub

@@ -45,6 +45,7 @@ $sql = "SELECT
             WHERE MONTH(v.StartDateTime) = :mes 
               AND YEAR(v.StartDateTime) = :anio
               AND d.Name LIKE :busqueda
+              AND v.status <> 'deleted'
             GROUP BY v.id";
 //echo $sql." $searchTerm";
             $stmt = $db->prepare($sql);
@@ -69,7 +70,7 @@ $sql = "SELECT
                 `Status` AS estatus,
                 lugar as lugar,
                 Note1 as `desc`
-                FROM v_leads  where MONTH(StartDateTime) = :mes AND YEAR(StartDateTime) = :anio
+                FROM v_leads  where MONTH(StartDateTime) = :mes AND YEAR(StartDateTime) = :anio AND `Status` <> 'deleted'
             ";
             $stmt = $db->prepare($sql);
             $stmt->bindValue(':mes', $mes, PDO::PARAM_INT);

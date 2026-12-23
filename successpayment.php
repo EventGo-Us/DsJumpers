@@ -169,7 +169,8 @@ $lang ='es';
         $cuerpo,
         $archivos,
         $cotizacion['Contrato'],
-        $cotizacion['UUID'].".PDF"
+        $cotizacion['UUID'].".PDF",
+        $account['Correo']
     );    
 
     // Supongamos que estas son tus variables con los datos de la DB

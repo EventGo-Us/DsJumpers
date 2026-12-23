@@ -216,7 +216,8 @@ function sendmail($table_name,$db, $method, $id, $data){
                 $data->Body,
                 $archivos,
                 $contenidoBinario,
-                $nombreArchivo
+                $nombreArchivo,
+                $account['Correo']
             );            
             if (isset($data->echo))
                 return;

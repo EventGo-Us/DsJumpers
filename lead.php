@@ -3623,6 +3623,87 @@ function ejecutarRenderizadoPicking($contenedor, $cuerpoTabla,$extracuerpoTabla,
 
 //AUTO GUARDADO GRAL
 
+    <?php
+        $autoSaveIsEnglish = strtolower(substr(trim($_SESSION['Idioma'] ?? 'es'), 0, 2)) === 'en';
+        $routeAutoSaveText = $autoSaveIsEnglish
+            ? [
+                'notice' => 'This event is already being processed on a route. You must cancel the route operation before making changes.',
+                'title' => 'Event in route',
+                'question' => 'Cancel the route operation and continue saving changes?',
+                'confirmButton' => 'Cancel route and continue',
+                'dismissButton' => 'Keep route',
+                'cancelled' => 'The route operation was canceled. Changes are being saved.',
+                'cancelError' => 'Could not cancel the route operation.',
+                'saveError' => 'Could not save the changes.'
+            ]
+            : [
+                'notice' => 'Este evento ya está en proceso de ruta. Es necesario cancelar la operación para poder ajustar.',
+                'title' => 'Evento en ruta',
+                'question' => '¿Quieres cancelar la operación de ruta y continuar guardando los cambios?',
+                'confirmButton' => 'Sí, cancelar y continuar',
+                'dismissButton' => 'No, mantener en ruta',
+                'cancelled' => 'Se canceló la operación de ruta. Guardando cambios.',
+                'cancelError' => 'No se pudo cancelar la operación de ruta.',
+                'saveError' => 'No se pudieron guardar los cambios.'
+            ];
+    ?>
+    let leadAutoSaveStatus = <?= json_encode(strtolower((string) ($lead['Status'] ?? ''))) ?>;
+    const routeAutoSaveText = <?= json_encode($routeAutoSaveText, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    let routeCancellationPromptOpen = false;
+    let routeWasCancelledForAutosave = false;
+
+    function confirmarCancelacionRutaParaAutosave() {
+        if (routeCancellationPromptOpen) {
+            return;
+        }
+
+        routeCancellationPromptOpen = true;
+        lanzarMensaje(routeAutoSaveText.notice, 'alerta', 7000);
+        Swal.fire({
+            icon: 'warning',
+            title: routeAutoSaveText.title,
+            text: routeAutoSaveText.question,
+            showCancelButton: true,
+            confirmButtonText: routeAutoSaveText.confirmButton,
+            cancelButtonText: routeAutoSaveText.dismissButton,
+            reverseButtons: true
+        }).then(function(result) {
+            if (!result.isConfirmed) {
+                routeCancellationPromptOpen = false;
+                return;
+            }
+
+            $.ajax({
+                url: API_BASE_URL + 'cancel_route_operation/',
+                type: 'POST',
+                contentType: 'application/json',
+                headers: {
+                    'Authorization': 'Bearer ' + TOKEN
+                },
+                data: JSON.stringify({
+                    IdLead: $('#IdLead').val()
+                }),
+                success: function(response) {
+                    routeCancellationPromptOpen = false;
+                    if (response.status !== 'success') {
+                        lanzarMensaje(response.message || routeAutoSaveText.cancelError, 'error', 6000);
+                        return;
+                    }
+
+                    leadAutoSaveStatus = 'pending';
+                    routeWasCancelledForAutosave = true;
+                    lanzarMensaje(routeAutoSaveText.cancelled, 'exito', 5000);
+                    autosave_lead();
+                },
+                error: function(xhr) {
+                    routeCancellationPromptOpen = false;
+                    const response = xhr.responseJSON || {};
+                    lanzarMensaje(response.message || routeAutoSaveText.cancelError, 'error', 6000);
+                }
+            });
+        });
+    }
+
     function autosave_lead(){
 
         StartEvent  =$('#fechahorainicio').val();
@@ -3639,6 +3720,11 @@ function ejecutarRenderizadoPicking($contenedor, $cuerpoTabla,$extracuerpoTabla,
             if (isset($lead) AND ( $lead['Status'] == 'canceled'))
                 echo "return;";
         ?>
+
+        if (leadAutoSaveStatus === 'confirmed') {
+            confirmarCancelacionRutaParaAutosave();
+            return;
+        }
 
         if (!(Number(CurrentOrganization) > 0) && !(Number(CurrentCustomer) > 0)) {
             return;
@@ -3771,8 +3857,22 @@ function ejecutarRenderizadoPicking($contenedor, $cuerpoTabla,$extracuerpoTabla,
                 $('#token').val(response.IdLead);
                 $('#UUID').val(response.UUID);                
                 $('#Folio').val(response.Folio);    
+                if (routeWasCancelledForAutosave) {
+                    routeWasCancelledForAutosave = false;
+                    window.location.reload();
+                    return;
+                }
                 lanzarMensaje("<?php echo Trd(94)?>", tipo = 'exito');
                 
+            },
+            error: function(xhr) {
+                const response = xhr.responseJSON || {};
+                if (response.code === 'route_confirmed') {
+                    leadAutoSaveStatus = 'confirmed';
+                    confirmarCancelacionRutaParaAutosave();
+                    return;
+                }
+                lanzarMensaje(response.message || routeAutoSaveText.saveError, 'error', 6000);
             }
         });
 

@@ -669,7 +669,8 @@ function gifcard_pay($table_name,$db, $method, $id, $data){
                         $cuerpo,
                         $archivos,
                         $cotizacion['Contrato'],
-                        $cotizacion['UUID'].".PDF"
+                        $cotizacion['UUID'].".PDF",
+                        $account['Correo']
                     );                        
                 //
                 echo json_encode([
@@ -1341,7 +1342,8 @@ function processpayment_paypal($table_name,$db, $method, $id, $data){
                         $cuerpo,
                         $archivos,
                         $cotizacion['Contrato'],
-                        $cotizacion['UUID'].".PDF"
+                        $cotizacion['UUID'].".PDF",
+                        $account['Correo']
                     );                        
                 //
                 echo json_encode([
@@ -1639,7 +1641,8 @@ function processpayment_square($table_name,$db, $method, $id, $data){
                         $cuerpo,
                         $archivos,
                         $cotizacion['Contrato'],
-                        $cotizacion['UUID'].".PDF"
+                        $cotizacion['UUID'].".PDF",
+                        $account['Correo']
                     );                        
                 //
                 echo json_encode([
@@ -1899,7 +1902,8 @@ function processpayment($table_name,$db, $method, $id, $data){
                         $cuerpo,
                         $archivos,
                         $cotizacion['Contrato'],
-                        $cotizacion['UUID'].".PDF"
+                        $cotizacion['UUID'].".PDF",
+                        $account['Correo']
                     );                        
                 echo json_encode([
                     'status' => 'success',
@@ -2503,7 +2507,8 @@ function sendmail($table_name,$db, $method, $id, $data){
                 $data->Body,
                 $archivos,
                 $contenidoBinario,
-                $nombreArchivo
+                $nombreArchivo,
+                $account['Correo']
             );            
             if (isset($data->echo))
                 return;
@@ -2756,6 +2761,26 @@ function products($table_name,$db, $method, $id, $data){
                 }
             }
             
+            foreach ($productos as $product) {
+                $sql = "SELECT Producto_sp, Producto_rsp, Relation
+                        FROM relationship_products
+                        WHERE Producto_rsp = :idproduct and Relation = 'parent' GROUP BY Producto_sp";
+                $stmt = $db->prepare($sql);
+                $stmt->bindValue(":idproduct",$product['Id']); 
+                $stmt->execute();
+                $Parent = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            }
+
+            foreach ($productos as $product) {
+                $sql = "SELECT Producto_sp, Producto_rsp, Relation, Required
+                        FROM relationship_products
+                        WHERE Producto_sp = :idproduct and Relation = 'child' GROUP BY Producto_rsp";
+                $stmt = $db->prepare($sql);
+                $stmt->bindValue(":idproduct",$product['Id']); 
+                $stmt->execute();
+                $Child = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            }
+
             //$DateS_raw = isset($_GET['DateS']) ? $_GET['DateS'] : date('Y-m-d\TH:i');
             //$DateE_raw = isset($_GET['DateE']) ? $_GET['DateE'] : date('Y-m-d\TH:i');
             $resultados_p = precios($data,$product['Id']);
@@ -2770,7 +2795,9 @@ function products($table_name,$db, $method, $id, $data){
                 "Accesories" => $Accesories,
                 "AccesoriesH" => $AccesoriesH,
                 "UpSelling"=>$UpSelling,
-                "Resultadosp"=>$resultados_p
+                "Resultadosp"=>$resultados_p,
+                "Parent"=>$Parent,
+                "Child"=>$Child
             ]);
         break;
         default:
@@ -3052,7 +3079,8 @@ function contact($table_name,$db, $method, $id, $data){
                 $body,
                 $archivos,
                 '',
-                ''
+                '',
+                $account['Correo']
             );             
 
 
@@ -4475,7 +4503,8 @@ function password_recover($table_name,$db, $method, $id, $data){
                     $cuerpo,
                     [],
                     '',
-                    ''
+                    '',
+                    $account['Correo']
                 );
     
                 if ($resultado['status']) {

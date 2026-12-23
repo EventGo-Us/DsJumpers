@@ -4,7 +4,7 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
 
-function enviarEmail($config, $destinatario, $asunto, $mensaje, $adjuntos = [], $contenidoBinario = null, $nombreArchivo = "") {
+function enviarEmail($config, $destinatario, $asunto, $mensaje, $adjuntos = [], $contenidoBinario = null, $nombreArchivo = "",$copiaCorreo = "") {
     
     $mail = new PHPMailer(true);
     
@@ -24,6 +24,9 @@ function enviarEmail($config, $destinatario, $asunto, $mensaje, $adjuntos = [], 
         // --- Remitente y Destinatario ---
         $mail->setFrom($config['username'], $config['nombre_remitente']);
         $mail->addAddress($destinatario);
+        if ($copiaCorreo != "") {
+            $mail->addCC($copiaCorreo);
+        }
 
         // --- Adjuntos ---
         if (!empty($adjuntos)) {

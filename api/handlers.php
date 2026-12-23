@@ -3286,10 +3286,41 @@ function lead_auto_save($table_name,$db, $method, $id, $data){
         exit;
     }
 
+    try {
+    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
     $h = $data->header;
     $organizationId = (int) ($h->Organization ?? 0);
     $customerId = (int) ($h->Customer ?? 0);
+    $idLead = (!empty($h->IdLead)) ? $h->IdLead : null;
+
+    if ($idLead) {
+        $db->beginTransaction();
+        $stmt = $db->prepare("SELECT Status FROM lead WHERE Id = ? FOR UPDATE");
+        $stmt->execute([$idLead]);
+        $leadStatus = $stmt->fetchColumn();
+        if ($leadStatus === false) {
+            $db->rollBack();
+            http_response_code(404);
+            echo json_encode(["status" => "error", "message" => "No se encontró el evento."]);
+            return;
+        }
+        if ($leadStatus === 'confirmed') {
+            $db->rollBack();
+            http_response_code(409);
+            echo json_encode([
+                "status" => "error",
+                "code" => "route_confirmed",
+                "message" => "El evento ya está en proceso de ruta. Cancela la operación de ruta antes de guardar cambios."
+            ]);
+            return;
+        }
+    }
+
     if ($organizationId <= 0 && $customerId <= 0) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
         http_response_code(400);
         echo json_encode(["status" => "error", "message" => "Se requiere un cliente o una organización para guardar el evento."]);
         return;
@@ -3308,8 +3339,6 @@ function lead_auto_save($table_name,$db, $method, $id, $data){
     }
     $h->Organization = $organizationId;
     $h->Customer = $customerId;
-
-    $idLead = (!empty($h->IdLead)) ? $h->IdLead : null;
     
 
 
@@ -3453,8 +3482,19 @@ function lead_auto_save($table_name,$db, $method, $id, $data){
             $Folio = $Lead['Folio'];
         }        
 
+    if ($db->inTransaction()) {
+        $db->commit();
+    }
     echo json_encode(["status" => "success", "IdLead" => $idLead,"Folio" => $Folio, "UUID" => $UUID]);
 
+    } catch (PDOException $exception) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        error_log("Error al guardar evento: " . $exception->getMessage());
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => "No se pudieron guardar los cambios."]);
+    }
 
 
 }
@@ -5743,6 +5783,75 @@ function acondicionamiento($table_name,$db, $method, $id, $data){
     }
 }   
 
+function cancel_route_operation($table_name, $db, $method, $id, $data) {
+    if ($method !== 'POST') {
+        http_response_code(405);
+        echo json_encode(["status" => "error", "message" => "Método HTTP no permitido."]);
+        return;
+    }
+
+    $leadId = filter_var($data->IdLead ?? null, FILTER_VALIDATE_INT);
+    if ($leadId === false || $leadId < 1) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "El identificador del evento no es válido."]);
+        return;
+    }
+
+    try {
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $db->beginTransaction();
+
+        $stmt = $db->prepare("SELECT Status FROM lead WHERE Id = ? FOR UPDATE");
+        $stmt->execute([$leadId]);
+        $leadStatus = $stmt->fetchColumn();
+        if ($leadStatus === false) {
+            $db->rollBack();
+            http_response_code(404);
+            echo json_encode(["status" => "error", "message" => "No se encontró el evento."]);
+            return;
+        }
+        if ($leadStatus !== 'confirmed') {
+            $db->rollBack();
+            http_response_code(409);
+            echo json_encode(["status" => "error", "message" => "El evento ya no está en proceso de ruta. Actualiza la página e inténtalo de nuevo."]);
+            return;
+        }
+
+        $stmt = $db->prepare("SELECT id_operation FROM operation_master WHERE id_lead = ? FOR UPDATE");
+        $stmt->execute([$leadId]);
+        $operationIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        foreach ($operationIds as $operationId) {
+            $db->prepare("DELETE FROM operation_checklist WHERE id_operation = ?")->execute([$operationId]);
+            $db->prepare("DELETE FROM operation_evidence WHERE id_operation = ?")->execute([$operationId]);
+        }
+
+        $db->prepare("DELETE FROM operation_master WHERE id_lead = ?")->execute([$leadId]);
+        $stmt = $db->prepare("UPDATE lead SET Status = 'Pending', FechaCambio = NOW() WHERE Id = ? AND Status = 'confirmed'");
+        $stmt->execute([$leadId]);
+        if ($stmt->rowCount() !== 1) {
+            throw new RuntimeException("No se pudo cancelar la operación de ruta.");
+        }
+
+        $db->commit();
+        echo json_encode(["status" => "success", "message" => "Operación de ruta cancelada."]);
+    } catch (PDOException $exception) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        error_log("Error al cancelar operación de ruta: " . $exception->getMessage());
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => "No se pudo cancelar la operación de ruta."]);
+    } catch (RuntimeException $exception) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        error_log("Error al cancelar operación de ruta: " . $exception->getMessage());
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => $exception->getMessage()]);
+    }
+}
+
 function cancel_lead($table_name,$db, $method, $id, $data){
     global $IDS;
     switch ($method) {
@@ -6583,7 +6692,8 @@ function sendmail($table_name,$db, $method, $id, $data){
                 $data->Body,
                 $archivos,
                 $contenidoBinario,
-                $nombreArchivo
+                $nombreArchivo,
+                $account['Correo']
             );            
 
             http_response_code(200);

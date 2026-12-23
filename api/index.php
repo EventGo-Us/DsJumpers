@@ -640,6 +640,9 @@ switch ($resource) {
     case 'cancel_lead':
         cancel_lead($resource,$db, $method, $id, $data);
     break;    
+    case 'cancel_route_operation':
+        cancel_route_operation($resource, $db, $method, $id, $data);
+    break;
     case 'extra_event':
         extra_event($resource,$db, $method, $id, $data);
     break;   
